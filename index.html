@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo Viewer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="titlebar-drag"></div>
+  <header id="top-bar">
+    <div class="top-left">
+      <button id="btn-open" title="Open Folder (⌘O)">Open Folder</button>
+    </div>
+    <div class="top-center"><span id="folder-name"></span></div>
+    <div class="top-right">
+      <button id="btn-move-selects" class="hidden" title="Move selected (⌘Enter)">Move <strong id="select-count-top">0</strong> Selected</button>
+    </div>
+  </header>
+
+  <div id="welcome">
+    <div class="welcome-content">
+      <h1>Photo Viewer</h1>
+      <p>Open a folder to browse your photos</p>
+      <button id="btn-open-welcome">Open Folder</button>
+      <div class="shortcuts-hint">
+        <span>←→ Navigate</span><span>S Select</span><span>Delete Remove</span><span>⌘O Open</span>
+      </div>
+    </div>
+  </div>
+
+  <main id="viewer" class="hidden">
+    <div id="image-container">
+      <img id="photo" alt="" draggable="false">
+      <div id="select-badge" class="hidden">SELECTED</div>
+    </div>
+  </main>
+
+  <div id="empty-state" class="hidden">
+    <div class="welcome-content">
+      <h2>No images found</h2>
+      <p>This folder has no supported image files</p>
+      <button id="btn-open-empty">Open Another Folder</button>
+    </div>
+  </div>
+
+  <footer id="hud" class="hidden">
+    <div class="hud-left"><span id="image-counter">0 / 0</span></div>
+    <div class="hud-center"><span id="file-name"></span></div>
+    <div class="hud-right">
+      <button id="btn-select" title="Toggle select (S)">Select</button>
+      <button id="btn-delete" title="Delete (Delete/Backspace)">Delete</button>
+    </div>
+  </footer>
+
+  <div id="toast" class="hidden"></div>
+
+  <div id="confirm-overlay" class="hidden">
+    <div id="confirm-dialog">
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel">Cancel</button>
+        <button id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
