@@ -172,11 +172,11 @@ async function fileExists(filePath) {
 
 async function nextDestinationPath(destinationPath, sourcePath) {
   const sourceExt = path.extname(sourcePath);
-  const parentName = path.basename(destinationPath);
+  const sourceFolderName = path.basename(path.dirname(sourcePath)) || 'photo';
   let index = 1;
 
   while (true) {
-    const candidateName = `${parentName}_${index}${sourceExt}`;
+    const candidateName = `${sourceFolderName}_${index}${sourceExt}`;
     const candidatePath = path.join(destinationPath, candidateName);
     if (!(await fileExists(candidatePath))) return candidatePath;
     index += 1;
