@@ -92,7 +92,13 @@ The repository includes a manually triggered GitHub Actions workflow:
 ## Demo
 
 Point the app to a folder, select where you would like to copy/move your photos and use keyboard arrows to navigate. press 's' to select and 'd' to delete. Once everything is selected click the button and voila everything is moved/copied to the folder in bulk!
-![DEMO photo viewer](https://github.com/user-attachments/assets/86851b84-d897-4e0d-be1b-9a066cc421cb)
+<img width="1341" height="909" alt="Screenshot 2026-03-07 at 11 07 30 PM" src="https://github.com/user-attachments/assets/b909b9f8-be84-4e4e-ab69-94051e87ae6a" />
+<img width="1314" height="893" alt="Screenshot 2026-03-07 at 11 20 01 PM" src="https://github.com/user-attachments/assets/da41a3ce-69ca-4f36-909a-ad0c12f7af21" />
+<img width="1314" height="893" alt="Screenshot 2026-03-07 at 11 20 29 PM" src="https://github.com/user-attachments/assets/c35c2487-b806-4de9-8648-536b629a0396" />
+<img width="1314" height="893" alt="Screenshot 2026-03-07 at 11 20 45 PM" src="https://github.com/user-attachments/assets/0d11df5a-ee59-4ce3-83ff-e27712872805" />
+
+
+
 
 
 ## Roadmap
