@@ -6,7 +6,8 @@
   "scripts": {
     "start": "env -u ELECTRON_RUN_AS_NODE electron .",
     "build:mac-app": "electron-builder --mac dir",
-    "dist:mac": "electron-builder --mac"
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win nsis"
   },
   "keywords": [],
   "author": "",
@@ -31,6 +32,12 @@
         "dir",
         "dmg"
       ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
     }
   },
   "devDependencies": {
