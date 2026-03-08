@@ -4,17 +4,44 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Photo Viewer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="titlebar-drag"></div>
   <header id="top-bar">
     <div class="top-left">
-      <button id="btn-open" title="Open Folder (⌘O)">Open Folder</button>
+      <button id="btn-open" class="hidden" title="Open Folder (⌘O)">Open Folder</button>
+      <button id="btn-toggle-sidebar" class="icon-btn hidden" title="Hide folders" aria-label="Hide folders">
+        <span class="material-symbols-rounded icon icon-panel" aria-hidden="true">left_panel_close</span>
+      </button>
     </div>
-    <div class="top-center"><span id="folder-name"></span></div>
+    <div class="top-center">
+      <button id="btn-folder-picker" class="folder-picker hidden" title="Choose folder">
+        <span id="folder-name"></span>
+      </button>
+    </div>
     <div class="top-right">
-      <button id="btn-move-selects" class="hidden" title="Move selected (⌘Enter)">Move <strong id="select-count-top">0</strong> Selected</button>
+      <div id="settings-wrap" class="settings-wrap">
+        <button id="btn-settings" class="icon-btn hidden" title="Settings" aria-label="Settings" aria-haspopup="true" aria-controls="settings-menu" aria-expanded="false">
+          <span class="material-symbols-rounded icon" aria-hidden="true">settings</span>
+        </button>
+        <div id="settings-menu" class="hidden">
+          <button id="btn-choose-selects-folder" class="menu-btn hidden" title="Choose destination folder">
+            <span>Set Selected Folder</span>
+          </button>
+          <div class="menu-field">
+            <span>Selected action</span>
+            <div class="action-toggle" role="tablist" aria-label="Selected action mode">
+              <button id="action-mode-move" class="action-tab" type="button" role="tab" aria-selected="true">Move</button>
+              <button id="action-mode-copy" class="action-tab" type="button" role="tab" aria-selected="false">Copy</button>
+            </div>
+          </div>
+          <span id="selects-folder-label" class="menu-label hidden"></span>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -30,9 +57,14 @@
   </div>
 
   <main id="viewer" class="hidden">
+    <aside id="sidebar" class="hidden">
+      <div id="sidebar-header">Folders</div>
+      <div id="folder-tree"></div>
+    </aside>
     <div id="image-container">
       <img id="photo" alt="" draggable="false">
       <div id="select-badge" class="hidden">SELECTED</div>
+      <div id="viewer-message" class="hidden"></div>
     </div>
   </main>
 
@@ -48,6 +80,7 @@
     <div class="hud-left"><span id="image-counter">0 / 0</span></div>
     <div class="hud-center"><span id="file-name"></span></div>
     <div class="hud-right">
+      <button id="btn-move-selects" class="hidden" title="Move selected (⌘Enter)"><span id="move-copy-label">Move</span> <strong id="select-count-top">0</strong> Selected</button>
       <button id="btn-select" title="Toggle select (S)">Select</button>
       <button id="btn-delete" title="Delete (Delete/Backspace)">Delete</button>
     </div>

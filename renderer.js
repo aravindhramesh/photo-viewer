@@ -4,7 +4,12 @@
   let images = [];
   let currentIndex = 0;
   let selectedPaths = new Set();
+  let currentRootFolder = null;
   let currentFolder = null;
+  let folderTree = null;
+  let sidebarCollapsed = localStorage.getItem('photoViewer.sidebarCollapsed') === '1';
+  let selectsDestination = localStorage.getItem('photoViewer.selectsDestination') || '';
+  let selectsActionMode = localStorage.getItem('photoViewer.selectsActionMode') === 'copy' ? 'copy' : 'move';
   let isLoading = false;
   let confirmResolver = null;
 
@@ -16,13 +21,20 @@
   const dom = {
     welcome: $('#welcome'), viewer: $('#viewer'), emptyState: $('#empty-state'),
     photo: $('#photo'), selectBadge: $('#select-badge'), hud: $('#hud'),
-    imageCounter: $('#image-counter'), fileName: $('#file-name'), folderName: $('#folder-name'),
+    sidebar: $('#sidebar'), folderTree: $('#folder-tree'), viewerMessage: $('#viewer-message'),
+    imageCounter: $('#image-counter'), fileName: $('#file-name'), folderName: $('#folder-name'), btnFolderPicker: $('#btn-folder-picker'),
+    selectsFolderLabel: $('#selects-folder-label'),
+    actionModeMove: $('#action-mode-move'),
+    actionModeCopy: $('#action-mode-copy'),
+    settingsWrap: $('#settings-wrap'), settingsMenu: $('#settings-menu'), btnSettings: $('#btn-settings'),
     btnOpen: $('#btn-open'), btnOpenWelcome: $('#btn-open-welcome'), btnOpenEmpty: $('#btn-open-empty'),
+    btnToggleSidebar: $('#btn-toggle-sidebar'), btnChooseSelectsFolder: $('#btn-choose-selects-folder'),
     btnSelect: $('#btn-select'), btnDelete: $('#btn-delete'), btnMoveSelects: $('#btn-move-selects'),
-    selectCountTop: $('#select-count-top'), toast: $('#toast'),
+    moveCopyLabel: $('#move-copy-label'), selectCountTop: $('#select-count-top'), toast: $('#toast'),
     confirmOverlay: $('#confirm-overlay'), confirmMessage: $('#confirm-message'),
     confirmCancel: $('#confirm-cancel'), confirmOk: $('#confirm-ok'),
   };
+  const expandedFolders = new Set();
 
   function showScreen(screen) {
     dom.welcome.classList.toggle('hidden', screen !== 'welcome');
@@ -32,19 +44,33 @@
   }
 
   async function openFolder() {
-    const folder = await window.photoAPI.openFolder();
-    if (!folder) return;
-    currentFolder = folder;
-    dom.folderName.textContent = folder.split('/').pop();
+    setSettingsMenuOpen(false);
+    const root = await window.photoAPI.openFolder();
+    if (!root) return;
+    currentRootFolder = root;
+    currentFolder = root;
     selectedPaths.clear();
-    updateSelectCount();
+    imageCache.clear();
+    updateTopBarState();
     await loadImages();
   }
 
   async function loadImages() {
     images = await window.photoAPI.listImages(currentFolder);
     imageCache.clear();
-    if (images.length === 0) { showScreen('empty'); return; }
+    if (images.length === 0) {
+      showScreen('viewer');
+      dom.photo.classList.add('hidden');
+      dom.selectBadge.classList.add('hidden');
+      dom.viewerMessage.classList.remove('hidden');
+      dom.viewerMessage.textContent = 'No supported images in this folder.';
+      dom.imageCounter.textContent = '0 / 0';
+      dom.fileName.textContent = '';
+      updateSelectCount();
+      return;
+    }
+    dom.photo.classList.remove('hidden');
+    dom.viewerMessage.classList.add('hidden');
     currentIndex = 0;
     showScreen('viewer');
     await displayImage(currentIndex);
@@ -124,6 +150,15 @@
     const count = selectedPaths.size;
     dom.selectCountTop.textContent = String(count);
     dom.btnMoveSelects.classList.toggle('hidden', count === 0);
+    dom.moveCopyLabel.textContent = selectsActionMode === 'copy' ? 'Copy' : 'Move';
+  }
+
+  function updateActionModeTabs() {
+    const isCopy = selectsActionMode === 'copy';
+    dom.actionModeMove.classList.toggle('active', !isCopy);
+    dom.actionModeCopy.classList.toggle('active', isCopy);
+    dom.actionModeMove.setAttribute('aria-selected', !isCopy ? 'true' : 'false');
+    dom.actionModeCopy.setAttribute('aria-selected', isCopy ? 'true' : 'false');
   }
 
   async function deleteCurrentImage() {
@@ -148,22 +183,210 @@
 
   async function moveToSelects() {
     if (!currentFolder || selectedPaths.size === 0) return;
+    if (!selectsDestination) {
+      const picked = await chooseSelectsFolder();
+      if (!picked) return;
+    }
+
     const count = selectedPaths.size;
-    const ok = await showConfirm(`Move ${count} photo${count > 1 ? 's' : ''} to the "selects" folder?\n\nThey will be moved from the current folder into a "selects/" subfolder.`, 'default');
+    const actionWord = selectsActionMode === 'copy' ? 'Copy' : 'Move';
+    const actionWordPast = selectsActionMode === 'copy' ? 'copied' : 'moved';
+    const effectText = selectsActionMode === 'copy'
+      ? 'Files will be copied into the selected folder and kept in the current folder.'
+      : 'Files will be moved out of the current folder.';
+    const ok = await showConfirm(
+      `${actionWord} ${count} photo${count > 1 ? 's' : ''} to:\n${selectsDestination}\n\n${effectText}`,
+      'default',
+    );
     if (!ok) return;
 
-    const result = await window.photoAPI.moveToSelects(currentFolder, Array.from(selectedPaths));
-    if (!result.success) { showToast(`Move failed: ${result.error || 'unknown error'}`); return; }
+    const result = await window.photoAPI.moveToSelects(selectsDestination, Array.from(selectedPaths), selectsActionMode);
+    if (!result.success) { showToast(`${actionWord} failed: ${result.error || 'unknown error'}`); return; }
 
-    const moved = new Set(result.results.filter((r) => r.success).map((r) => r.src));
-    images = images.filter((img) => !moved.has(img.path));
-    for (const p of moved) { selectedPaths.delete(p); imageCache.delete(p); }
+    const succeeded = new Set(result.results.filter((r) => r.success).map((r) => r.src));
+    if (selectsActionMode === 'move') {
+      images = images.filter((img) => !succeeded.has(img.path));
+      for (const p of succeeded) { selectedPaths.delete(p); imageCache.delete(p); }
+    } else {
+      for (const p of succeeded) selectedPaths.delete(p);
+    }
 
     updateSelectCount();
-    if (images.length === 0) { showScreen('empty'); showToast(`${moved.size} moved to selects/`); return; }
+    if (images.length === 0) {
+      dom.photo.classList.add('hidden');
+      dom.selectBadge.classList.add('hidden');
+      dom.viewerMessage.classList.remove('hidden');
+      dom.viewerMessage.textContent = 'No supported images in this folder.';
+      dom.imageCounter.textContent = '0 / 0';
+      dom.fileName.textContent = '';
+      showToast(`${succeeded.size} ${actionWordPast}`);
+      return;
+    }
     if (currentIndex >= images.length) currentIndex = images.length - 1;
     await displayImage(currentIndex);
-    showToast(`${moved.size} moved to selects/`);
+    showToast(`${succeeded.size} ${actionWordPast}`);
+  }
+
+  function relativePath(fullPath) {
+    if (!currentRootFolder) return fullPath;
+    if (fullPath === currentRootFolder) return '.';
+    return fullPath.startsWith(currentRootFolder) ? fullPath.slice(currentRootFolder.length + 1) : fullPath;
+  }
+
+  function baseName(fullPath) {
+    const parts = fullPath.split(/[\\/]/);
+    return parts[parts.length - 1] || fullPath;
+  }
+
+  function updateTopBarState() {
+    const hasFolder = Boolean(currentRootFolder);
+    dom.btnToggleSidebar.classList.add('hidden');
+    dom.btnFolderPicker.classList.toggle('hidden', !hasFolder);
+    dom.btnSettings.classList.toggle('hidden', !hasFolder);
+    dom.btnChooseSelectsFolder.classList.toggle('hidden', !hasFolder);
+    dom.selectsFolderLabel.classList.toggle('hidden', !hasFolder);
+    dom.sidebar.classList.add('hidden');
+    dom.viewer.classList.remove('sidebar-collapsed');
+
+    if (!hasFolder) {
+      dom.folderName.textContent = '';
+      dom.selectsFolderLabel.textContent = '';
+      setSettingsMenuOpen(false);
+      return;
+    }
+
+    const displayFolder = relativePath(currentFolder);
+    dom.folderName.textContent = displayFolder === '.' ? baseName(currentRootFolder) : displayFolder;
+    dom.btnFolderPicker.title = currentFolder || '';
+    const actionLabel = selectsActionMode === 'copy' ? 'Copy' : 'Move';
+    dom.selectsFolderLabel.textContent = selectsDestination
+      ? `${actionLabel} destination: ${selectsDestination}`
+      : `${actionLabel} destination: not set`;
+    dom.selectsFolderLabel.title = selectsDestination || `${actionLabel} destination not set`;
+    updateActionModeTabs();
+    dom.btnMoveSelects.title = `${actionLabel} selected (⌘Enter)`;
+  }
+
+  function setSettingsMenuOpen(open) {
+    dom.settingsMenu.classList.toggle('hidden', !open);
+    dom.btnSettings.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function toggleSettingsMenu() {
+    if (dom.btnSettings.classList.contains('hidden')) return;
+    setSettingsMenuOpen(dom.settingsMenu.classList.contains('hidden'));
+  }
+
+  function expandAncestors(targetPath, node, parentChain = []) {
+    if (!node) return false;
+    if (node.path === targetPath) {
+      parentChain.forEach((p) => expandedFolders.add(p));
+      expandedFolders.add(node.path);
+      return true;
+    }
+    for (const child of node.children || []) {
+      if (expandAncestors(targetPath, child, [...parentChain, node.path])) return true;
+    }
+    return false;
+  }
+
+  function renderFolderTree() {
+    dom.folderTree.innerHTML = '';
+    if (!folderTree) return;
+
+    const frag = document.createDocumentFragment();
+    const stack = [{ node: folderTree, depth: 0 }];
+
+    while (stack.length > 0) {
+      const { node, depth } = stack.pop();
+      const hasChildren = node.children && node.children.length > 0;
+      const expanded = expandedFolders.has(node.path);
+
+      const row = document.createElement('div');
+      row.className = 'tree-row';
+      row.style.setProperty('--depth', String(depth));
+      row.style.paddingLeft = `${depth * 14}px`;
+
+      const toggle = document.createElement('button');
+      toggle.className = `tree-toggle ${hasChildren ? '' : 'empty'}`;
+      toggle.textContent = hasChildren ? (expanded ? '▾' : '▸') : '·';
+      if (hasChildren) {
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (expandedFolders.has(node.path)) expandedFolders.delete(node.path);
+          else expandedFolders.add(node.path);
+          renderFolderTree();
+        });
+      }
+
+      const label = document.createElement('button');
+      label.className = 'tree-label';
+      label.textContent = depth === 0 ? node.name : node.name;
+      label.classList.toggle('active', node.path === currentFolder);
+      label.addEventListener('click', () => selectFolder(node.path));
+
+      row.appendChild(toggle);
+      row.appendChild(label);
+      frag.appendChild(row);
+
+      if (hasChildren && expanded) {
+        for (let i = node.children.length - 1; i >= 0; i -= 1) {
+          stack.push({ node: node.children[i], depth: depth + 1 });
+        }
+      }
+    }
+
+    dom.folderTree.appendChild(frag);
+  }
+
+  async function refreshFolderTree() {
+    if (!currentRootFolder) return;
+    const tree = await window.photoAPI.listFolderTree(currentRootFolder);
+    folderTree = tree;
+    if (!folderTree) return;
+    expandedFolders.clear();
+    expandedFolders.add(folderTree.path);
+    expandAncestors(currentFolder, folderTree);
+    renderFolderTree();
+    updateTopBarState();
+  }
+
+  async function selectFolder(folderPath) {
+    if (folderPath === currentFolder) return;
+    currentFolder = folderPath;
+    selectedPaths.clear();
+    updateSelectCount();
+    expandAncestors(currentFolder, folderTree);
+    renderFolderTree();
+    updateTopBarState();
+    await loadImages();
+  }
+
+  async function chooseSelectsFolder() {
+    const chosen = await window.photoAPI.chooseSelectsFolder(selectsDestination || currentRootFolder || currentFolder);
+    setSettingsMenuOpen(false);
+    if (!chosen) return null;
+    selectsDestination = chosen;
+    localStorage.setItem('photoViewer.selectsDestination', selectsDestination);
+    updateTopBarState();
+    showToast('Selected destination updated');
+    return chosen;
+  }
+
+  function setSelectsActionMode(mode) {
+    selectsActionMode = mode === 'copy' ? 'copy' : 'move';
+    localStorage.setItem('photoViewer.selectsActionMode', selectsActionMode);
+    updateTopBarState();
+    updateSelectCount();
+  }
+
+  function toggleSidebar() {
+    sidebarCollapsed = !sidebarCollapsed;
+    localStorage.setItem('photoViewer.sidebarCollapsed', sidebarCollapsed ? '1' : '0');
+    dom.viewer.classList.toggle('sidebar-collapsed', sidebarCollapsed);
+    dom.btnToggleSidebar.classList.toggle('collapsed', sidebarCollapsed);
+    dom.btnToggleSidebar.title = sidebarCollapsed ? 'Show folders' : 'Hide folders';
+    dom.btnToggleSidebar.setAttribute('aria-label', sidebarCollapsed ? 'Show folders' : 'Hide folders');
   }
 
   function showConfirm(message, style) {
@@ -201,24 +424,41 @@
       return;
     }
 
+    if (e.key === 'Escape' && !dom.settingsMenu.classList.contains('hidden')) {
+      e.preventDefault();
+      setSettingsMenuOpen(false);
+      return;
+    }
+
     if (e.metaKey && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); openFolder(); return; }
     if (e.metaKey && e.key === 'Enter') { e.preventDefault(); moveToSelects(); return; }
 
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); navigate(1); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); navigate(-1); return; }
     if (e.key === 's' || e.key === 'S' || e.key === ' ') { e.preventDefault(); toggleSelect(); return; }
-    if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); deleteCurrentImage(); }
+    if (e.key === 'Backspace' || e.key === 'Delete' || e.key === 'd' || e.key === 'D') { e.preventDefault(); deleteCurrentImage(); }
   });
 
   dom.btnOpen.addEventListener('click', openFolder);
   dom.btnOpenWelcome.addEventListener('click', openFolder);
   dom.btnOpenEmpty.addEventListener('click', openFolder);
+  dom.btnFolderPicker.addEventListener('click', openFolder);
+  dom.btnToggleSidebar.addEventListener('click', toggleSidebar);
+  dom.btnSettings.addEventListener('click', toggleSettingsMenu);
+  dom.btnChooseSelectsFolder.addEventListener('click', chooseSelectsFolder);
   dom.btnSelect.addEventListener('click', toggleSelect);
   dom.btnDelete.addEventListener('click', deleteCurrentImage);
   dom.btnMoveSelects.addEventListener('click', moveToSelects);
+  dom.actionModeMove.addEventListener('click', () => setSelectsActionMode('move'));
+  dom.actionModeCopy.addEventListener('click', () => setSelectsActionMode('copy'));
   dom.confirmCancel.addEventListener('click', () => resolveConfirm(false));
   dom.confirmOk.addEventListener('click', () => resolveConfirm(true));
   dom.confirmOverlay.addEventListener('click', (e) => { if (e.target === dom.confirmOverlay) resolveConfirm(false); });
+  document.addEventListener('click', (e) => {
+    if (dom.settingsMenu.classList.contains('hidden')) return;
+    if (!dom.settingsWrap.contains(e.target)) setSettingsMenuOpen(false);
+  });
 
+  updateTopBarState();
   showScreen('welcome');
 })();

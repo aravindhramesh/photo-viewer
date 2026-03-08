@@ -75,6 +75,60 @@ ipcMain.handle('list-images', async (_event, folderPath) => {
   }
 });
 
+async function buildFolderTree(rootPath, maxDepth = 8) {
+  async function walk(dirPath, depth) {
+    const node = {
+      name: path.basename(dirPath),
+      path: dirPath,
+      children: [],
+    };
+
+    if (depth >= maxDepth) return node;
+
+    let entries = [];
+    try {
+      entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+    } catch {
+      return node;
+    }
+
+    const dirs = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+    for (const dirName of dirs) {
+      const childPath = path.join(dirPath, dirName);
+      node.children.push(await walk(childPath, depth + 1));
+    }
+
+    return node;
+  }
+
+  return walk(rootPath, 0);
+}
+
+ipcMain.handle('list-folder-tree', async (_event, rootPath) => {
+  try {
+    const stat = await fs.promises.stat(rootPath);
+    if (!stat.isDirectory()) return null;
+    return await buildFolderTree(rootPath);
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('choose-selects-folder', async (_event, defaultPath) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath,
+    message: 'Choose where selected photos should be moved',
+  });
+
+  if (result.canceled || result.filePaths.length === 0) return null;
+  return result.filePaths[0];
+});
+
 ipcMain.handle('get-image-url', async (_event, filePath) => {
   try {
     const data = await fs.promises.readFile(filePath);
@@ -107,30 +161,66 @@ ipcMain.handle('delete-image', async (_event, filePath) => {
   }
 });
 
-ipcMain.handle('move-to-selects', async (_event, folderPath, filePaths) => {
-  const selectsDir = path.join(folderPath, 'selects');
+async function fileExists(filePath) {
+  try {
+    await fs.promises.access(filePath, fs.constants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function nextDestinationPath(destinationPath, sourcePath) {
+  const sourceExt = path.extname(sourcePath);
+  const parentName = path.basename(destinationPath);
+  let index = 1;
+
+  while (true) {
+    const candidateName = `${parentName}_${index}${sourceExt}`;
+    const candidatePath = path.join(destinationPath, candidateName);
+    if (!(await fileExists(candidatePath))) return candidatePath;
+    index += 1;
+  }
+}
+
+ipcMain.handle('move-to-selects', async (_event, destinationPath, filePaths, mode = 'move') => {
+  if (!destinationPath) return { success: false, error: 'No destination selected' };
+  const normalizedMode = mode === 'copy' ? 'copy' : 'move';
 
   try {
-    await fs.promises.mkdir(selectsDir, { recursive: true });
+    await fs.promises.mkdir(destinationPath, { recursive: true });
 
     const results = [];
     for (const sourcePath of filePaths) {
-      const targetPath = path.join(selectsDir, path.basename(sourcePath));
+      const targetPath = await nextDestinationPath(destinationPath, sourcePath);
       try {
-        await fs.promises.rename(sourcePath, targetPath);
+        if (normalizedMode === 'copy') {
+          await fs.promises.copyFile(sourcePath, targetPath);
+        } else {
+          await fs.promises.rename(sourcePath, targetPath);
+        }
         results.push({ src: sourcePath, dest: targetPath, success: true });
       } catch {
-        try {
-          await fs.promises.copyFile(sourcePath, targetPath);
-          await fs.promises.unlink(sourcePath);
-          results.push({ src: sourcePath, dest: targetPath, success: true });
-        } catch (copyError) {
-          results.push({ src: sourcePath, success: false, error: copyError.message });
+        if (normalizedMode === 'move') {
+          try {
+            await fs.promises.copyFile(sourcePath, targetPath);
+            await fs.promises.unlink(sourcePath);
+            results.push({ src: sourcePath, dest: targetPath, success: true });
+          } catch (copyError) {
+            results.push({ src: sourcePath, success: false, error: copyError.message });
+          }
+        } else {
+          try {
+            await fs.promises.copyFile(sourcePath, targetPath);
+            results.push({ src: sourcePath, dest: targetPath, success: true });
+          } catch (copyError) {
+            results.push({ src: sourcePath, success: false, error: copyError.message });
+          }
         }
       }
     }
 
-    return { success: true, selectsDir, results };
+    return { success: true, selectsDir: destinationPath, mode: normalizedMode, results };
   } catch (error) {
     return { success: false, error: error.message };
   }
