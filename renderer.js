@@ -12,6 +12,8 @@
   let selectsActionMode = localStorage.getItem('photoViewer.selectsActionMode') === 'copy' ? 'copy' : 'move';
   let isLoading = false;
   let confirmResolver = null;
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+  const primaryModifierLabel = isMac ? '⌘' : 'Ctrl';
 
   const imageCache = new Map();
   const CACHE_AHEAD = 2;
@@ -41,6 +43,10 @@
     dom.viewer.classList.toggle('hidden', screen !== 'viewer');
     dom.emptyState.classList.toggle('hidden', screen !== 'empty');
     dom.hud.classList.toggle('hidden', screen !== 'viewer');
+  }
+
+  function hasPrimaryModifier(e) {
+    return isMac ? e.metaKey : e.ctrlKey;
   }
 
   async function openFolder() {
@@ -264,7 +270,7 @@
       : `${actionLabel} destination: not set`;
     dom.selectsFolderLabel.title = selectsDestination || `${actionLabel} destination not set`;
     updateActionModeTabs();
-    dom.btnMoveSelects.title = `${actionLabel} selected (⌘Enter)`;
+    dom.btnMoveSelects.title = `${actionLabel} selected (${primaryModifierLabel}+Enter)`;
   }
 
   function setSettingsMenuOpen(open) {
@@ -430,8 +436,8 @@
       return;
     }
 
-    if (e.metaKey && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); openFolder(); return; }
-    if (e.metaKey && e.key === 'Enter') { e.preventDefault(); moveToSelects(); return; }
+    if (hasPrimaryModifier(e) && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); openFolder(); return; }
+    if (hasPrimaryModifier(e) && e.key === 'Enter') { e.preventDefault(); moveToSelects(); return; }
 
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); navigate(1); return; }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); navigate(-1); return; }
